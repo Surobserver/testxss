@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parameterized Destination Demo</title>
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+    background: linear-gradient(135deg, #1a2980, #26d0ce);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.container {
+    background: white;
+    border-radius: 15px;
+    box-shadow: 0 15px 30px rgba(0, 0, 0, 0.2);
+    width: 100%;
+    max-width: 520px;
+    padding: 40px;
+    position: relative;
+    overflow: hidden;
+}
+
+.container::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 5px;
+    background: linear-gradient(to right, #1a2980, #26d0ce);
+}
+
+h1 {
+    color: #333;
+    text-align: center;
+    margin-bottom: 10px;
+    font-weight: 700;
+}
+
+.subtitle {
+    color: #666;
+    text-align: center;
+    margin-bottom: 30px;
+    font-size: 16px;
+}
+
+.form-group {
+    margin-bottom: 20px;
+}
+
+label {
+    display: block;
+    margin-bottom: 8px;
+    color: #555;
+    font-weight: 600;
+}
+
+input {
+    width: 100%;
+    padding: 12px 15px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 16px;
+    transition: all 0.3s;
+}
+
+input:focus {
+    border-color: #1a2980;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(26, 41, 128, 0.1);
+}
+
+button {
+    width: 100%;
+    padding: 14px;
+    background: linear-gradient(to right, #1a2980, #26d0ce);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.2s;
+    margin-top: 10px;
+}
+
+button:hover {
+    transform: translateY(-2px);
+}
+
+.error-message {
+    color: #dc3545;
+    font-size: 14px;
+    margin-top: 5px;
+    display: none;
+}
+
+.panel {
+    background-color: #f8f9fa;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    padding: 15px;
+    margin-top: 20px;
+    font-size: 14px;
+    color: #555;
+}
+
+.panel-title {
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 10px;
+}
+
+.url-box {
+    font-family: monospace;
+    background-color: #e9ecef;
+    padding: 8px 10px;
+    border-radius: 4px;
+    word-break: break-all;
+    line-height: 1.5;
+}
+
+.hint {
+    background-color: #fff3cd;
+    border: 1px solid #ffeaa7;
+    border-radius: 8px;
+    padding: 12px 15px;
+    margin-top: 20px;
+    color: #856404;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.hint code {
+    background: rgba(0, 0, 0, 0.06);
+    padding: 1px 5px;
+    border-radius: 3px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+    <h1>Account Login</h1>
+    <p class="subtitle">Enter your credentials to sign in</p>
+
+    <form id="loginForm">
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" placeholder="Enter your username" required>
+            <div class="error-message" id="usernameError">Please enter a valid username</div>
+        </div>
+
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" placeholder="Enter your password" required>
+            <div class="error-message" id="passwordError">Please enter a valid password</div>
+        </div>
+
+        <button type="submit">Sign In</button>
+    </form>
+
+    <div class="panel">
+        <div class="panel-title">Destination (controlled by URL parameter)</div>
+        <div class="url-box" id="destinationUrl">—</div>
+    </div>
+
+    <div class="panel" id="previewPanel" style="display:none">
+        <div class="panel-title">Request that WOULD be built (nothing is sent)</div>
+        <div class="url-box" id="previewUrl"></div>
+    </div>
+
+    <div class="hint">
+        Demo mode: the destination comes from the <code>?base=</code> query parameter, but the
+        credentials are masked locally and <strong>no request is made</strong>.
+        Try <code>?base=https://example.com/callback</code>.
+    </div>
+</div>
+
+<script>
+(function () {
+    // ---- baseUrl is now parameter-driven ----
+    // Accepted forms: ?base=https://example.com/cb  or  ?base=example.com/cb
+    const DEFAULT_BASE = 'https://example.com/callback';
+
+    function resolveBaseUrl() {
+        const raw = new URLSearchParams(window.location.search).get('base');
+        if (!raw) {
+            return DEFAULT_BASE;
+        }
+
+        let candidate = raw.trim();
+        if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate)) {
+            candidate = 'https://' + candidate;
+        }
+
+        let parsed;
+        try {
+            parsed = new URL(candidate);
+        } catch (err) {
+            return DEFAULT_BASE;
+        }
+
+        // Only plain http/https destinations are meaningful for a demo link.
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return DEFAULT_BASE;
+        }
+
+        return parsed.toString();
+    }
+
+    const baseUrl = resolveBaseUrl();
+    document.getElementById('destinationUrl').textContent = baseUrl;
+
+    function mask(value) {
+        if (!value) {
+            return '';
+        }
+        return value[0] + '*'.repeat(Math.max(value.length - 1, 1));
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+
+        const usernameInput = document.getElementById('username');
+        const passwordInput = document.getElementById('password');
+        const usernameError = document.getElementById('usernameError');
+        const passwordError = document.getElementById('passwordError');
+
+        const username = usernameInput.value.trim();
+        const password = passwordInput.value;
+
+        let isValid = true;
+
+        if (username === '') {
+            usernameError.style.display = 'block';
+            isValid = false;
+        } else {
+            usernameError.style.display = 'none';
+        }
+
+        if (password.trim() === '') {
+            passwordError.style.display = 'block';
+            isValid = false;
+        } else {
+            passwordError.style.display = 'none';
+        }
+
+        if (!isValid) {
+            return;
+        }
+
+        // Build the URL for illustration only — credentials are replaced
+        // with masked placeholders, so the shown link carries no secret.
+        const params = new URLSearchParams({
+            username: mask(username),
+            password: '********',
+            timestamp: Date.now()
+        });
+
+        const previewUrl = baseUrl + (baseUrl.includes('?') ? '&' : '?') + params.toString();
+
+        document.getElementById('previewUrl').textContent = previewUrl;
+        document.getElementById('previewPanel').style.display = 'block';
+
+        // Deliberately no fetch / iframe.src / location assignment here.
+        this.reset();
+    });
+})();
+</script>
+</body>
+</html>
